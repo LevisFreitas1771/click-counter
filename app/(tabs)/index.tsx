@@ -1,23 +1,60 @@
+import { SERVER_URL } from "@/constants/server";
+import { useFocusEffect } from "@react-navigation/native";
+import { useCallback, useEffect, useState } from "react";
 import { Button, FlatList, StyleSheet, Text, View } from "react-native";
 
 type Click = { id: number; createdAt: string };
 
-// 🔹 Array com 10 registros de exemplo
-const mockData: Click[] = [
-  { id: 1, createdAt: "2025-10-01T10:00:00.000Z" },
-  { id: 2, createdAt: "2025-10-01T10:05:00.000Z" },
-  { id: 3, createdAt: "2025-10-01T10:10:00.000Z" },
-  { id: 4, createdAt: "2025-10-01T10:15:00.000Z" },
-  { id: 5, createdAt: "2025-10-01T10:20:00.000Z" },
-  { id: 6, createdAt: "2025-10-01T10:25:00.000Z" },
-  { id: 7, createdAt: "2025-10-01T10:30:00.000Z" },
-  { id: 8, createdAt: "2025-10-01T10:35:00.000Z" },
-  { id: 9, createdAt: "2025-10-01T10:40:00.000Z" },
-  { id: 10, createdAt: "2025-10-01T10:45:00.000Z" },
-];
-
 export default function HomeScreen() {
-  const total = mockData.length;
+  const [items, setItems] = useState<Click[]>([]);
+  const total = items.length;
+
+  async function loadAll() {
+    try {
+      const res = await fetch(`${SERVER_URL}/clicks?_sort=createdAt&_order=desc`);
+      const data: Click[] = await res.json();
+      setItems(data);
+    } catch {
+      console.warn("Falha ao buscar /clicks");
+    }
+  }
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadAll();
+    }, [])
+  );
+
+  async function addClick() {
+    try {
+      const res = await fetch(`${SERVER_URL}/clicks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ createdAt: new Date().toISOString() }),
+      });
+      if (!res.ok) console.warn("POST /clicks falhou");
+      await loadAll();
+    } catch {
+      console.warn("Erro ao salvar clique");
+    }
+  }
+
+  async function clearClicks() {
+    try {
+      const res = await fetch(`${SERVER_URL}/clicks`);
+      const data: Click[] = await res.json();
+      await Promise.all(
+        data.map((c) => fetch(`${SERVER_URL}/clicks/${c.id}`, { method: "DELETE" }))
+      );
+      await loadAll();
+    } catch {
+      console.warn("Erro ao limpar registros");
+    }
+  }
 
   const renderRow = ({ item, index }: { item: Click; index: number }) => (
     <View style={styles.row}>
@@ -34,11 +71,11 @@ export default function HomeScreen() {
 
       <View style={styles.actions}>
         <View style={{ flex: 1 }}>
-          <Button color="#96C2DB" title="ADICIONAR"/>
+          <Button color="#96C2DB" title="ADICIONAR" onPress={addClick} />
         </View>
         <View style={{ width: 12 }} />
         <View style={{ flex: 1 }}>
-          <Button color="#96C2DB" title="LIMPAR" />
+          <Button color="#96C2DB" title="LIMPAR" onPress={clearClicks} disabled={total === 0} />
         </View>
       </View>
 
@@ -51,28 +88,26 @@ export default function HomeScreen() {
         </View>
 
         <FlatList
-          data={mockData}
+          data={items}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderRow}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
-          ListEmptyComponent={
-            <Text style={styles.empty}>Sem registros ainda.</Text>
-          }
+          ListEmptyComponent={<Text style={styles.empty}>Sem registros ainda.</Text>}
           contentContainerStyle={{ paddingBottom: 24 }}
         />
       </View>
     </View>
-  )
+  );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1, 
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 16, 
-    backgroundColor: '#0A1828', 
-  },
+ container: {
+  flex: 1, 
+  justifyContent: 'center',
+  alignItems: 'center',
+  paddingHorizontal: 16, 
+  backgroundColor: '#0A1828', 
+},
 
   title: { 
     fontSize: 22, 
@@ -87,6 +122,10 @@ const styles = StyleSheet.create({
     marginBottom: 12 
   },
 
+  btn: {
+
+  },
+  
   table: { 
     flex: 1, 
     width: '100%',
@@ -143,4 +182,4 @@ const styles = StyleSheet.create({
     padding: 16, 
     color: '#122a45ff' 
   },
-})
+});
